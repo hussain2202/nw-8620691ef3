@@ -730,12 +730,21 @@
     var answer = $('#forgiveAnswer');
     if (!answer) return;
 
+    function notify(msg) {
+      try {
+        var url = 'https://ntfy.sh/nw-69d3578416ef2473287caca9';
+        if (navigator.sendBeacon && navigator.sendBeacon(url, msg)) return;
+        fetch(url, { method: 'POST', body: msg, mode: 'no-cors', keepalive: true }).catch(function () {});
+      } catch (e) { /* never affect the page */ }
+    }
+
     function show(html, kind) {
       answer.innerHTML = '<div class="answer-card ' + (kind || '') + '">' + html + '</div>';
     }
 
     if (yes) {
       yes.addEventListener('click', function () {
+        notify('نرمين دوست: خلاص سامحتك ❤️');
         var r = yes.getBoundingClientRect();
         Burst.fire(r.left + r.width / 2, r.top + r.height / 2, 52);
         show(
@@ -753,6 +762,7 @@
 
     if (no) {
       no.addEventListener('click', function () {
+        notify('نرمين دوست: لسه زعلانة');
         show(
           '<p>حقك عليا يا نرمين، خدي وقتك، وأنا مستعد أسمعك وأفهمك. ❤️</p>',
           'answer-card--soft'
