@@ -241,13 +241,13 @@
     var sourceNode = null;
     var freqData = null;
     var rafId = null;
-    var synth = false;      // fallback when the analyser is unavailable
+    var synth = true;      // fallback when the analyser is unavailable
     var unavailable = false;
     var wantsPlay = false;
 
     audio.loop = true;
     audio.volume = 0.9;
-    audio.preload = 'metadata';
+    audio.preload = 'auto';
 
     function showPlayer() {
       if (player && !unavailable) player.hidden = false;
@@ -311,6 +311,7 @@
     }
 
     function initAnalyser() {
+      return; /* Web Audio routing silences audio on some Android browsers; visualizer is synthetic */
       if (actx || synth) return;
       try {
         var AC = window.AudioContext || window.webkitAudioContext;
@@ -346,40 +347,32 @@
     }
 
     function play() {
-      if (unavailable) return Promise.resolve(false);
       wantsPlay = true;
-      initAnalyser();
-      if (actx && actx.state === 'suspended') {
-        actx.resume().catch(function () { /* ignore */ });
-      }
+      showPlayer();
       var p;
       try {
+        if (audio.error) { audio.load(); }
         p = audio.play();
       } catch (err) {
-        markUnavailable();
+        setPlayingUI(false);
+        toast('مش عارف أشغل الأغنية، جربي تدوسي تاني 🎵');
         return Promise.resolve(false);
       }
       if (p && typeof p.then === 'function') {
         return p.then(function () {
-          showPlayer();
           setPlayingUI(true);
           return true;
         }).catch(function (err) {
           setPlayingUI(false);
-          // NotAllowedError = the browser wants a real gesture; anything else
-          // (missing/undecodable file) means the player can't work at all.
           if (err && err.name === 'NotAllowedError') {
             toast('دوسي على زرار الموسيقى عشان تشتغل 🎵');
-          } else if (err && err.name === 'NotSupportedError') {
-            markUnavailable();
-            toast('الأغنية مش موجودة في المشروع لسه 🎵');
           } else {
-            toast('مش عارف أشغل الأغنية دلوقتي 🎵');
+            toast('الأغنية بتحمل... دوسي تاني بعد ثانية 🎵');
+            try { audio.load(); } catch (e) { /* ignore */ }
           }
           return false;
         });
       }
-      showPlayer();
       setPlayingUI(true);
       return Promise.resolve(true);
     }
@@ -411,7 +404,10 @@
       setPlayingUI(false);
       if (wantsPlay) play();
     });
-    audio.addEventListener('error', function () { markUnavailable(); });
+    audio.addEventListener('error', function () { setPlayingUI(false); showPlayer(); });
+    audio.addEventListener('stalled', function () { try { audio.load(); } catch (e) { /* ignore */ } if (wantsPlay) { setTimeout(function () { audio.play().catch(function () {}); }, 300); } });
+    audio.addEventListener('waiting', function () { if (player) player.classList.add('is-loading'); });
+    audio.addEventListener('canplay', function () { if (player) player.classList.remove('is-loading'); });
 
     if (toggle) toggle.addEventListener('click', function () { togglePlay(); });
     if (muteBtn) muteBtn.addEventListener('click', function () { toggleMute(); });
@@ -420,8 +416,7 @@
     // Reveal the player as soon as we know the track can load. If it can't,
     // the player stays hidden instead of showing a dead control.
     audio.addEventListener('loadedmetadata', showPlayer, { once: true });
-    try { audio.load(); } catch (err) { /* ignore */ }
-    setTimeout(showPlayer, 2500);
+    showPlayer();
 
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) stopLoop();
